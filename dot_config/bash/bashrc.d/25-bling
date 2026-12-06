@@ -17,6 +17,9 @@ if command -v ug >/dev/null 2>&1; then
 fi
 
 # bat > cat
+# Clear any stale alias first (outside the if block, which is parsed as a whole):
+# aliases expand at parse time and would break the function definition below
+unalias cat 2>/dev/null
 if command -v bat >/dev/null 2>&1; then
     cat() {
         # Fall back to standard cat if output is piped/redirected OR if any flags (-) are passed
