@@ -18,7 +18,14 @@ fi
 
 # bat > cat
 if command -v bat >/dev/null 2>&1; then
-    alias cat='bat --style=plain --pager=never'
+    cat() {
+        # Fall back to standard cat if output is piped/redirected OR if any flags (-) are passed
+        if [ ! -t 1 ] || [[ "$*" == -* ]]; then
+            command cat "$@"
+        else
+            bat --style=plain --paging=never "$@"
+        fi
+    }
 fi
 
 # prettyping > ping
