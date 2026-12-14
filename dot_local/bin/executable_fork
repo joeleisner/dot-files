@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+#
+# fork: bootstrap a new project cleanly from an existing local project.
+#
+#   fork <src> <dest>
+#
+# <src> is resolved in order: local directory, herdr workspace/space label,
+# or zoxide query. <dest> is always treated as a new path (relative to cwd
+# or explicit) and must not already exist with contents.
+
+set -euo pipefail
+
+_fork_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/lib/dot-files/resolve-project.sh"
+if [[ ! -f "$_fork_lib" ]]; then
+	_fork_lib="${HOME}/.local/lib/dot-files/resolve-project.sh"
+fi
+# shellcheck source=/dev/null
+source "$_fork_lib"
+unset _fork_lib
+
+usage() {
+	cat <<'USAGE'
+Usage: fork [-h] <src> <dest>
+
+Bootstrap a new project at <dest> from <src>.
+
+  <src>   local directory, herdr workspace/space label, or zoxide query
+  <dest>  new directory path (relative to cwd or explicit; refused if non-empty)
+  -h      show this help
+
+Exports git-tracked files from <src> (git archive HEAD) and runs a fresh
+`git init` in <dest> without remotes, history, or an automatic commit.
+Warns if <src> has uncommitted changes, or if <src> isn't a git repo with
+commits (falling back to copying files minus .git). Registers <dest> with
+zoxide if installed.
+USAGE
+}
+
+die() {
+	echo "fork: $*" >&2
+	exit 1
+}
+
+warn() {
+	echo "fork: warning: $*" >&2
+}
+
+# Resolve a possibly non-existent path by canonicalizing its nearest existing ancestor.
+canonical_target_path() {
+	local path="$1" tail="" base parent
+	while [[ ! -d "$path" ]]; do
+		base=$(basename "$path")
+		parent=$(dirname "$path")
+		if [[ "$parent" == "$path" ]]; then
+			break
+		fi
+		tail="${tail:+$base/$tail}"
+		[[ -n "$tail" ]] || tail="$base"
+		path="$parent"
+	done
+	local base_real
+	base_real=$(cd "$path" && pwd -P)
+	if [[ -n "$tail" ]]; then
+		echo "${base_real%/}/$tail"
+	else
+		echo "$base_real"
+	fi
+}
+
+main() {
+	local opt
+	while getopts "h" opt; do
+		case "$opt" in
+			h) usage; exit 0 ;;
+			*) usage >&2; exit 2 ;;
+		esac
+	done
+	shift $((OPTIND - 1))
+
+	if (($# != 2)); then
+		usage >&2
+		exit 2
+	fi
+
+	local src_arg="$1" dest_arg="$2" src dest dest_candidate
+	src=$(resolve_project_dir "$src_arg") || die "can't find a project called '$src_arg'"
+
+	if [[ -e "$dest_arg" ]]; then
+		[[ -d "$dest_arg" ]] || die "'$dest_arg' exists and is not a directory"
+		if [[ -n "$(find "$dest_arg" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+			die "'$dest_arg' already exists and is not empty"
+		fi
+	fi
+
+	dest_candidate=$(canonical_target_path "$dest_arg")
+	if [[ "$dest_candidate" == "$src" || "$dest_candidate" == "${src%/}/"* ]]; then
+		die "destination '$dest_candidate' cannot be the same as or inside source '$src'"
+	fi
+
+	mkdir -p "$dest_arg"
+	dest=$(cd "$dest_arg" && pwd -P)
+
+	if [[ "$(git -C "$src" rev-parse --is-inside-work-tree 2>/dev/null || true)" == "true" ]]; then
+		if git -C "$src" rev-parse --verify HEAD >/dev/null 2>&1; then
+			if [[ -n "$(git -C "$src" ls-tree -r --name-only HEAD -- . 2>/dev/null | head -n1)" ]]; then
+				if [[ -n "$(git -C "$src" status --porcelain 2>/dev/null)" ]]; then
+					warn "'$src' has uncommitted or untracked changes; only committed HEAD files will be exported"
+				fi
+				git -C "$src" archive HEAD | tar -x -C "$dest"
+			else
+				warn "'$src' has no git-tracked files in HEAD; falling back to copying files (excluding .git)"
+				(cd "$src" && tar -cf - --exclude='.git' .) | tar -x -C "$dest"
+			fi
+		else
+			warn "'$src' is a git repo with no commits yet; falling back to copying files (excluding .git)"
+			(cd "$src" && tar -cf - --exclude='.git' .) | tar -x -C "$dest"
+		fi
+	else
+		warn "'$src' is not a git repo; falling back to copying files (excluding .git)"
+		(cd "$src" && tar -cf - --exclude='.git' .) | tar -x -C "$dest"
+	fi
+
+	git -C "$dest" init -q
+
+	if command -v zoxide >/dev/null 2>&1; then
+		zoxide add -- "$dest"
+	fi
+
+	echo "forked $src -> $dest"
+}
+
+main "$@"
