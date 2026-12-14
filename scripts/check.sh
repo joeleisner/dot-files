@@ -36,8 +36,10 @@ if command -v shellcheck >/dev/null 2>&1; then
 
 	echo "==> Running shellcheck (bash) on bin, lib, and scripts"
 	shellcheck -S warning dot_local/bin/* dot_local/lib/dot-files/* scripts/*.sh || fail "shellcheck (bash) failed"
+elif [[ -n "${SKIP_SHELLCHECK-}" ]]; then
+	echo "NOTE: shellcheck not installed; skipping shellcheck checks (SKIP_SHELLCHECK is set)"
 else
-	echo "NOTE: shellcheck not installed; skipping shellcheck checks"
+	fail "shellcheck not installed. Run 'mise exec shellcheck@latest -- bash scripts/check.sh', install it, or set SKIP_SHELLCHECK=1"
 fi
 
 echo "==> Checking chezmoi symlink_* files (relative targets + valid source counterparts)"

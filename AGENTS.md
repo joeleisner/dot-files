@@ -43,5 +43,5 @@ Rules:
 - Commits are signed via 1Password. Never pass `--no-gpg-sign` or disable signing in git config.
 - Never add AI co-author trailers or tool attribution to commits, PRs, or issues.
 - Before claiming work is complete, run:
-  1. `bash scripts/check.sh` (POSIX `sh -n`, `shellcheck`, bash syntax, symlink integrity, `.chezmoiignore` sanity, unit tests)
+  1. `bash scripts/check.sh` (POSIX `sh -n`, `shellcheck`, bash syntax, symlink integrity, `.chezmoiignore` sanity, unit tests). It fails without `shellcheck`; use `mise exec shellcheck@latest -- bash scripts/check.sh` if it isn't installed.
   2. `chezmoi managed` / `chezmoi diff` to verify deployed targets and exclusions.
