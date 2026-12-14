@@ -5,7 +5,7 @@ This repository is Joel's machine-level dotfiles harness, managed with [chezmoi]
 ## Architectural Boundaries
 
 - **Machine conventions here; project/dev tooling elsewhere.**
-  - **Homebrew** manages global/system CLI tools (`.chezmoitemplates/Brewfile-packages`, `Brewfile-overrides`).
+  - **Homebrew** manages global/system CLI tools (`.chezmoitemplates/Brewfile-packages`, `Brewfile-overrides`). `run_onchange_before_20_install-packages.tmpl` embeds the Brewfile's hash, so adding a package there installs it on the next `chezmoi apply`.
   - **Mise** manages per-project runtimes (`mise.toml` inside individual projects). Mise's global config is intentionally left untracked, and global/root mise tasks do not belong in this repo.
   - Personal or work-specific overlays live in separate GNU Stow repositories linked with `stow --no-folding`, not in this repo.
 - **Edit the chezmoi source, never harness-managed files in `~`.**
@@ -43,5 +43,5 @@ Rules:
 - Commits are signed via 1Password. Never pass `--no-gpg-sign` or disable signing in git config.
 - Never add AI co-author trailers or tool attribution to commits, PRs, or issues.
 - Before claiming work is complete, run:
-  1. `bash scripts/check.sh` (POSIX `sh -n`, `shellcheck`, bash syntax, symlink integrity, `.chezmoiignore` sanity, unit tests). It fails without `shellcheck`; use `mise exec shellcheck@latest -- bash scripts/check.sh` if it isn't installed.
+  1. `bash scripts/check.sh` (POSIX `sh -n`, `shellcheck`, bash syntax, symlink integrity, `.chezmoiignore` sanity, unit tests). `shellcheck` comes from the harness Brewfile.
   2. `chezmoi managed` / `chezmoi diff` to verify deployed targets and exclusions.

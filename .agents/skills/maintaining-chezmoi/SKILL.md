@@ -33,7 +33,7 @@ Use this checklist whenever modifying files in this repository.
 Always run both:
 
 ```bash
-bash scripts/check.sh   # or: mise exec shellcheck@latest -- bash scripts/check.sh
+bash scripts/check.sh
 chezmoi managed | head -n 50
 chezmoi diff
 ```

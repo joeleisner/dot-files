@@ -90,7 +90,7 @@ Canonical files live in `~/.agents/skills/`, with individual relative symlinks i
 
 ## Maintaining this repo
 
-Run `bash scripts/check.sh` before committing changes to verify POSIX syntax (`sh -n`) and `shellcheck` on `bashrc.d`, bash syntax and `shellcheck` on `dot_local/bin/*`, `dot_local/lib/dot-files/*`, and `scripts/*.sh`, relative symlink integrity, `.chezmoiignore` sanity, and unit tests for `proj`/`fork`. It fails if `shellcheck` isn't installed: run it as `mise exec shellcheck@latest -- bash scripts/check.sh`, or set `SKIP_SHELLCHECK=1` to skip those checks. Repo-only files (`AGENTS.md`, `CLAUDE.md`, `scripts/`, `docs/`, `.agents/`, `.claude/`) are excluded from deployed dotfiles.
+Run `bash scripts/check.sh` before committing changes to verify POSIX syntax (`sh -n`) and `shellcheck` on `bashrc.d`, bash syntax and `shellcheck` on `dot_local/bin/*`, `dot_local/lib/dot-files/*`, and `scripts/*.sh`, relative symlink integrity, `.chezmoiignore` sanity, and unit tests for `proj`/`fork`. `shellcheck` is installed by the harness Brewfile; the script fails without it unless `SKIP_SHELLCHECK=1` is set. Repo-only files (`AGENTS.md`, `CLAUDE.md`, `scripts/`, `docs/`, `.agents/`, `.claude/`) are excluded from deployed dotfiles.
 
 ## Extending
 

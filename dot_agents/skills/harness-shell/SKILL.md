@@ -18,6 +18,7 @@ This machine is configured with Joel's chezmoi dotfiles harness (`~/.local/share
 - Shared shell fragments live in `~/.config/bash/bashrc.d/` and are sourced in numeric order (`00-env`, `05-brew`, `07-history`, `10-path`, `20-utils`, `25-bling`, `90-linux`, `95-ssh`, `97-zoxide`).
 - Zsh loads the shared fragments via relative symlinks in `~/.config/zsh/zshrc.d/` (with zsh-only files like `07-history` and `90-zsh`).
 - **Write `bashrc.d` files as POSIX `sh`** (no unguarded `[[ ]]`, `declare`, or `&>`) so they run identically in both bash and zsh.
+- `shellcheck` is installed by the harness. Lint `bashrc.d` files with `shellcheck -s sh` (they must stay POSIX) and bash scripts with plain `shellcheck`.
 - To extend or override behavior, drop a numerically prefixed file into `~/.config/bash/bashrc.d/` (e.g. `01-env` to set `ZOXIDE_CMD` before `97-zoxide`, or `50-work` after `00-env`).
 - In non-interactive shells (including agent shells), `cd` stays the plain builtin even when `ZOXIDE_CMD=cd` is set, so typos fail rather than jumping silently.
 
