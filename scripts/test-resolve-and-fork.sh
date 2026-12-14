@@ -42,7 +42,7 @@ mkdir -p "$WORK_DIR/shared-name"
 TUI_DIR="$TMPDIR_ROOT/tui-target"
 GUI_DIR="$TMPDIR_ROOT/gui-target"
 ZOX_DIR="$TMPDIR_ROOT/zox-target"
-mkdir -p "$TUI_DIR" "$GUI_DIR" "$ZOX_DIR"
+mkdir -p "$TUI_DIR/sub" "$GUI_DIR" "$ZOX_DIR"
 
 TUI_DIR_P=$(cd "$TUI_DIR" && pwd -P)
 GUI_DIR_P=$(cd "$GUI_DIR" && pwd -P)
@@ -67,7 +67,8 @@ JSON
 		cat <<JSON
 {"result":{"panes":[
   {"workspace_id":"ws-shared","cwd":"$TUI_DIR_P","foreground_cwd":"$TUI_DIR_P"},
-  {"workspace_id":"ws-tui","cwd":"$TUI_DIR_P","foreground_cwd":"$TUI_DIR_P"},
+  {"workspace_id":"ws-tui","cwd":"$TUI_DIR_P/sub","foreground_cwd":"$TUI_DIR_P/sub"},
+  {"workspace_id":"ws-tui","cwd":"$TUI_DIR_P","foreground_cwd":"$TUI_DIR_P/sub"},
   {"workspace_id":"ws-both","cwd":"$TUI_DIR_P","foreground_cwd":"$TUI_DIR_P"}
 ]}}
 JSON
@@ -153,6 +154,8 @@ assert_eq "resolve_project_dir prefers local dir over herdr label" "$LOCAL_SHARE
 
 got=$(cd "$WORK_DIR" && PROJ_UI=tui resolve_project_dir "tui-only")
 assert_eq "resolve_project_dir resolves TUI label" "$TUI_DIR_P" "$got"
+
+assert_eq "resolve_project_dir uses project root, not a pane's subdirectory" "$TUI_DIR_P" "$got"
 
 got=$(cd "$WORK_DIR" && PROJ_UI=tui resolve_project_dir "gui-only")
 assert_eq "resolve_project_dir falls back from TUI to GUI" "$GUI_DIR_P" "$got"
@@ -340,6 +343,69 @@ stderr_out=$(bash "$FORK_BIN" "$GIT_SRC/node_modules/sub-template" "$IGNORED_SUB
 assert_contains "ignored subdir inside parent git repo warns" "tracked" "$stderr_out"
 assert_eq "ignored subdir falls back to copying files" "from-ignored-sub" "$(cat "$IGNORED_SUB_DEST/index.js" 2>/dev/null || true)"
 assert_exists "ignored subdir dest gets fresh git init" "$IGNORED_SUB_DEST/.git"
+
+# 4. Non-git fallback skips secrets and dependency dirs but keeps example env files
+SECRETS_SRC="$TMPDIR_ROOT/secrets-src"
+mkdir -p "$SECRETS_SRC/node_modules/pkg" "$SECRETS_SRC/.venv/bin" "$SECRETS_SRC/lib/__pycache__" "$SECRETS_SRC/lib/node_modules"
+printf 'code\n' >"$SECRETS_SRC/lib/main.py"
+printf 'SECRET=1\n' >"$SECRETS_SRC/.env"
+printf 'SECRET=2\n' >"$SECRETS_SRC/.env.local"
+printf 'SECRET=3\n' >"$SECRETS_SRC/lib/.env.production"
+printf 'SECRET=\n' >"$SECRETS_SRC/.env.example"
+printf 'dep\n' >"$SECRETS_SRC/node_modules/pkg/index.js"
+printf 'dep\n' >"$SECRETS_SRC/lib/node_modules/x.js"
+printf 'py\n' >"$SECRETS_SRC/.venv/bin/python"
+printf 'pyc\n' >"$SECRETS_SRC/lib/__pycache__/main.pyc"
+SECRETS_DEST="$TMPDIR_ROOT/secrets-dest"
+bash "$FORK_BIN" "$SECRETS_SRC" "$SECRETS_DEST" >/dev/null 2>&1
+assert_eq "fallback copies regular files" "code" "$(cat "$SECRETS_DEST/lib/main.py" 2>/dev/null || true)"
+assert_exists "fallback keeps .env.example" "$SECRETS_DEST/.env.example"
+assert_not_exists "fallback skips .env" "$SECRETS_DEST/.env"
+assert_not_exists "fallback skips .env.local" "$SECRETS_DEST/.env.local"
+assert_not_exists "fallback skips nested .env.production" "$SECRETS_DEST/lib/.env.production"
+assert_not_exists "fallback skips node_modules" "$SECRETS_DEST/node_modules"
+assert_not_exists "fallback skips nested node_modules" "$SECRETS_DEST/lib/node_modules"
+assert_not_exists "fallback skips .venv" "$SECRETS_DEST/.venv"
+assert_not_exists "fallback skips __pycache__" "$SECRETS_DEST/lib/__pycache__"
+
+# 5. Forking a monorepo subdirectory only warns about changes inside that subdirectory
+MONO_SRC="$TMPDIR_ROOT/mono"
+mkdir -p "$MONO_SRC/pkg" "$MONO_SRC/other"
+(
+	cd "$MONO_SRC"
+	git init -q
+	git config user.name "Test"
+	git config user.email "test@example.com"
+	git config commit.gpgsign false
+	printf 'a\n' >pkg/a.txt
+	printf 'b\n' >other/b.txt
+	git add .
+	git commit -q -m "initial"
+	printf 'dirty\n' >other/b.txt
+)
+MONO_DEST="$TMPDIR_ROOT/mono-dest"
+stderr_out=$(bash "$FORK_BIN" "$MONO_SRC/pkg" "$MONO_DEST" 2>&1 >/dev/null)
+assert_eq "subdir fork ignores changes elsewhere in the repo" "" "$stderr_out"
+assert_exists "subdir fork exports the subdirectory" "$MONO_DEST/a.txt"
+assert_not_exists "subdir fork leaves out the rest of the repo" "$MONO_DEST/other"
+printf 'dirty\n' >"$MONO_SRC/pkg/a.txt"
+MONO_DIRTY_DEST="$TMPDIR_ROOT/mono-dirty-dest"
+stderr_out=$(bash "$FORK_BIN" "$MONO_SRC/pkg" "$MONO_DIRTY_DEST" 2>&1 >/dev/null)
+assert_contains "subdir fork warns about changes inside it" "uncommitted" "$stderr_out"
+
+# 6. A failed copy leaves no partial <dest> behind
+FAIL_BIN="$TMPDIR_ROOT/fail-bin"
+mkdir -p "$FAIL_BIN"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$FAIL_BIN/tar"
+chmod +x "$FAIL_BIN/tar"
+FAILED_DEST="$TMPDIR_ROOT/failed-dest/nested"
+assert_fail "fork exits non-zero when the copy fails" env PATH="$FAIL_BIN:$PATH" bash "$FORK_BIN" "$GIT_SRC" "$FAILED_DEST"
+assert_not_exists "failed fork removes the <dest> it created" "$FAILED_DEST"
+FAILED_EMPTY_DEST="$TMPDIR_ROOT/failed-empty-dest"
+mkdir -p "$FAILED_EMPTY_DEST"
+assert_fail "fork into existing empty dir exits non-zero when the copy fails" env PATH="$FAIL_BIN:$PATH" bash "$FORK_BIN" "$NONGIT_SRC" "$FAILED_EMPTY_DEST"
+assert_exists "failed fork keeps a <dest> that already existed" "$FAILED_EMPTY_DEST"
+assert_eq "failed fork empties a <dest> that already existed" "" "$(find "$FAILED_EMPTY_DEST" -mindepth 1)"
 
 echo "Results: $PASS passed, $FAIL failed"
 ((FAIL == 0))

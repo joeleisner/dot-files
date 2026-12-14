@@ -35,13 +35,15 @@ herdr_gui_find_by_label() {
 }
 
 # Print the physical directory for a TUI herdr workspace label, or return 1.
+# Panes' working directories drift as you cd around, so take the shortest one
+# across the workspace's panes: the project root, not a subdirectory.
 # Never starts a server.
 herdr_tui_dir_for_label() {
 	local wid found
 	wid=$(herdr_tui_find_by_label "$1")
 	[[ -n "$wid" ]] || return 1
 	found=$(herdr pane list 2>/dev/null |
-		jq -r --arg w "$wid" '[.result.panes[]? | select(.workspace_id == $w) | (.foreground_cwd // .cwd // empty) | select(length > 0)][0] // empty' 2>/dev/null || true)
+		jq -r --arg w "$wid" '[.result.panes[]? | select(.workspace_id == $w) | .cwd, .foreground_cwd | strings | select(length > 0)] | sort_by(length) | .[0] // empty' 2>/dev/null || true)
 	[[ -n "$found" && -d "$found" ]] || return 1
 	(cd "$found" && pwd -P)
 }

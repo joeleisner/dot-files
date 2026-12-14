@@ -23,8 +23,9 @@ This machine uses `proj`, `fork`, `herdr`, `zoxide`, and Helix (`hx`) for projec
   2. Herdr workspace/space label (checking `${PROJ_UI:-tui}` first, falling back to the other backend if running; never starts herdr)
   3. `zoxide` query
 - `<dest>` is always treated as a new path (relative to `cwd` or explicit) and is refused if it already exists and is non-empty.
-- Exports git-tracked files from `<src>` via `git archive HEAD` (excluding `node_modules`, `.env`, build artifacts, and template history) and runs a fresh `git init` with no remotes and **no automatic commit** (avoiding unexpected 1Password signing prompts).
-- Warns (without blocking) if `<src>` has uncommitted changes, or if `<src>` is not a git repo with commits (falling back to copying files minus `.git` + `git init`).
+- Exports committed files from `<src>` via `git archive HEAD` (untracked/gitignored files and template history stay behind) and runs a fresh `git init` with no remotes and **no automatic commit** (avoiding unexpected 1Password signing prompts).
+- Warns (without blocking) if `<src>` has uncommitted changes, or if `<src>` is not a git repo with commits. Then it copies files instead, skipping `.git`, `node_modules`, `.venv`, `__pycache__`, `.DS_Store` and `.env`/`.env.*` (keeping `.env.example`, `.env.sample`, `.env.template`, `.env.dist`), and runs `git init`.
+- On failure, removes the `<dest>` it created (or empties one that already existed).
 - Registers `<dest>` with `zoxide add` so `z` and `proj` find it immediately.
 
 ## Editor & Multiplexer

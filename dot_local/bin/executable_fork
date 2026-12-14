@@ -31,8 +31,9 @@ Bootstrap a new project at <dest> from <src>.
 Exports git-tracked files from <src> (git archive HEAD) and runs a fresh
 `git init` in <dest> without remotes, history, or an automatic commit.
 Warns if <src> has uncommitted changes, or if <src> isn't a git repo with
-commits (falling back to copying files minus .git). Registers <dest> with
-zoxide if installed.
+commits. Then it falls back to copying files, skipping .git, node_modules,
+.venv, __pycache__, .DS_Store and .env files (.env.example and similar are
+kept). Registers <dest> with zoxide if installed.
 USAGE
 }
 
@@ -67,6 +68,49 @@ canonical_target_path() {
 	fi
 }
 
+# True if a <src>-relative path should not be copied by the non-git fallback.
+skip_in_fallback() {
+	case "/$1/" in
+		*/.git/* | */node_modules/* | */.venv/* | */__pycache__/*) return 0 ;;
+	esac
+	case "${1##*/}" in
+		.DS_Store | .env) return 0 ;;
+		.env.example | .env.sample | .env.template | .env.dist) return 1 ;;
+		.env.*) return 0 ;;
+	esac
+	return 1
+}
+
+# Copy <src> into <dest> without git, leaving out secrets and dependency dirs.
+copy_fallback() {
+	local src="$1" dest="$2"
+	(
+		cd "$src"
+		find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ \) -prune -o \
+			\( -type f -o -type l \) -print0 |
+			while IFS= read -r -d '' f; do
+				f="${f#./}"
+				skip_in_fallback "$f" || printf '%s\0' "$f"
+			done |
+			tar -cf - --null -T -
+	) | tar -x -C "$dest"
+}
+
+# On failure, undo what fork did to <dest> so a retry isn't refused as non-empty.
+_fork_dest=""
+_fork_dest_created=0
+cleanup_dest() {
+	local rc=$?
+	if ((rc != 0)) && [[ -n "$_fork_dest" && -d "$_fork_dest" ]]; then
+		if ((_fork_dest_created)); then
+			rm -rf -- "$_fork_dest"
+		else
+			find "$_fork_dest" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+		fi
+	fi
+	exit "$rc"
+}
+
 main() {
 	local opt
 	while getopts "h" opt; do
@@ -97,27 +141,30 @@ main() {
 		die "destination '$dest_candidate' cannot be the same as or inside source '$src'"
 	fi
 
+	[[ -d "$dest_arg" ]] || _fork_dest_created=1
 	mkdir -p "$dest_arg"
 	dest=$(cd "$dest_arg" && pwd -P)
+	_fork_dest="$dest"
+	trap cleanup_dest EXIT
 
 	if [[ "$(git -C "$src" rev-parse --is-inside-work-tree 2>/dev/null || true)" == "true" ]]; then
 		if git -C "$src" rev-parse --verify HEAD >/dev/null 2>&1; then
 			if [[ -n "$(git -C "$src" ls-tree -r --name-only HEAD -- . 2>/dev/null | head -n1)" ]]; then
-				if [[ -n "$(git -C "$src" status --porcelain 2>/dev/null)" ]]; then
+				if [[ -n "$(git -C "$src" status --porcelain -- . 2>/dev/null)" ]]; then
 					warn "'$src' has uncommitted or untracked changes; only committed HEAD files will be exported"
 				fi
 				git -C "$src" archive HEAD | tar -x -C "$dest"
 			else
-				warn "'$src' has no git-tracked files in HEAD; falling back to copying files (excluding .git)"
-				(cd "$src" && tar -cf - --exclude='.git' .) | tar -x -C "$dest"
+				warn "'$src' has no git-tracked files in HEAD; falling back to copying files (skipping .git, dependency dirs and .env files)"
+				copy_fallback "$src" "$dest"
 			fi
 		else
-			warn "'$src' is a git repo with no commits yet; falling back to copying files (excluding .git)"
-			(cd "$src" && tar -cf - --exclude='.git' .) | tar -x -C "$dest"
+			warn "'$src' is a git repo with no commits yet; falling back to copying files (skipping .git, dependency dirs and .env files)"
+			copy_fallback "$src" "$dest"
 		fi
 	else
-		warn "'$src' is not a git repo; falling back to copying files (excluding .git)"
-		(cd "$src" && tar -cf - --exclude='.git' .) | tar -x -C "$dest"
+		warn "'$src' is not a git repo; falling back to copying files (skipping .git, dependency dirs and .env files)"
+		copy_fallback "$src" "$dest"
 	fi
 
 	git -C "$dest" init -q
@@ -126,6 +173,7 @@ main() {
 		zoxide add -- "$dest"
 	fi
 
+	_fork_dest=""
 	echo "forked $src -> $dest"
 }
 

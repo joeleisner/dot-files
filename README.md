@@ -74,8 +74,9 @@ fork ~/templates/api ~/work/api2  # explicit paths also work
 
 - `<src>` resolves in order: local directory path → herdr workspace/space label (checking `PROJ_UI` first, falling back to the other backend if running, without starting herdr) → zoxide query. Both `proj` and `fork` share this resolution helper (`~/.local/lib/dot-files/resolve-project.sh`).
 - `<dest>` is always treated as a new path and is refused if it already exists and is non-empty.
-- Exports git-tracked files via `git archive HEAD` (skipping `node_modules`, `.env`, build artifacts, and template history), runs a fresh `git init` with no remotes and no automatic commit, and registers `<dest>` with `zoxide add`.
-- Warns without blocking if `<src>` has uncommitted changes, or if `<src>` isn't a git repo with commits (falling back to copying files minus `.git`).
+- Exports committed files via `git archive HEAD`, so anything untracked or gitignored (`node_modules`, `.env`, build output) and the template's history stay behind. It then runs a fresh `git init` with no remotes and no automatic commit, and registers `<dest>` with `zoxide add`.
+- Warns without blocking if `<src>` has uncommitted changes, or if `<src>` isn't a git repo with commits. In that case it copies files instead, skipping `.git`, `node_modules`, `.venv`, `__pycache__`, `.DS_Store` and `.env`/`.env.*` files (`.env.example`, `.env.sample`, `.env.template` and `.env.dist` are kept).
+- If the copy fails, `<dest>` is removed (or emptied, if it already existed) so you can retry.
 
 ## Installed agent skills
 
@@ -89,7 +90,7 @@ Canonical files live in `~/.agents/skills/`, with individual relative symlinks i
 
 ## Maintaining this repo
 
-Run `bash scripts/check.sh` before committing changes to verify POSIX syntax (`sh -n`) and `shellcheck` on `bashrc.d`, bash syntax and `shellcheck` on `dot_local/bin/*`, `dot_local/lib/dot-files/*`, and `scripts/*.sh`, relative symlink integrity, `.chezmoiignore` sanity, and unit tests for `proj`/`fork`. Repo-only files (`AGENTS.md`, `CLAUDE.md`, `scripts/`, `docs/`, `.agents/`, `.claude/`) are excluded from deployed dotfiles.
+Run `bash scripts/check.sh` before committing changes to verify POSIX syntax (`sh -n`) and `shellcheck` on `bashrc.d`, bash syntax and `shellcheck` on `dot_local/bin/*`, `dot_local/lib/dot-files/*`, and `scripts/*.sh`, relative symlink integrity, `.chezmoiignore` sanity, and unit tests for `proj`/`fork`. It fails if `shellcheck` isn't installed: run it as `mise exec shellcheck@latest -- bash scripts/check.sh`, or set `SKIP_SHELLCHECK=1` to skip those checks. Repo-only files (`AGENTS.md`, `CLAUDE.md`, `scripts/`, `docs/`, `.agents/`, `.claude/`) are excluded from deployed dotfiles.
 
 ## Extending
 
