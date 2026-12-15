@@ -16,6 +16,14 @@ set -euo pipefail
 
 : "${PROJ_AGENT:=claude --continue || claude}"
 
+_proj_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/lib/dot-files/resolve-project.sh"
+if [[ ! -f "$_proj_lib" ]]; then
+	_proj_lib="${HOME}/.local/lib/dot-files/resolve-project.sh"
+fi
+# shellcheck source=/dev/null
+source "$_proj_lib"
+unset _proj_lib
+
 usage() {
 	cat <<'USAGE'
 Usage: proj [-s | -g | -t] [-d] [project]
@@ -42,16 +50,8 @@ die() {
 
 # Print the absolute path of the project directory.
 resolve_dir() {
-	local arg="${1-}" found
-	if [[ -z "$arg" ]]; then
-		pwd -P
-	elif [[ -d "$arg" ]]; then
-		(cd "$arg" && pwd -P)
-	elif command -v zoxide >/dev/null 2>&1 && found=$(zoxide query -- "$arg" 2>/dev/null); then
-		(cd "$found" && pwd -P) || die "'$found' (from zoxide) is no longer a directory"
-	else
-		die "can't find a project called '$arg'"
-	fi
+	local arg="${1-}"
+	resolve_dir_or_zoxide "$arg" || die "can't find a project called '$arg'"
 }
 
 # Print the workspace label for a directory. If a workspace of that name already
@@ -79,8 +79,7 @@ tui_find_by_dir() {
 # Print the id of the workspace with exactly this label, if herdr is running and has one.
 # Never starts a server.
 tui_find_by_label() {
-	herdr workspace list 2>/dev/null |
-		jq -r --arg l "$1" '[.result.workspaces[]? | select(.label == $l)][0].workspace_id // empty' 2>/dev/null || true
+	herdr_tui_find_by_label "$1"
 }
 
 # herdr's CLI talks to a running server; start one headless if there isn't one.
@@ -128,8 +127,7 @@ tui_focus() {
 # ---- Herdr desktop app (herdr-app drives the window; hc runs the terminals) ----
 
 gui_find_by_label() {
-	herdr-app ls 2>/dev/null |
-		jq -r --arg l "$1" '[.spaces[]? | select(.name == $l)][0].id // empty' 2>/dev/null || true
+	herdr_gui_find_by_label "$1"
 }
 
 # A space's folder is where its first terminal started, so only spaces made by proj match.
@@ -165,23 +163,23 @@ shargv() { jq -nc --arg c "$1" '["sh","-c",$c]'; }
 # Create the space (agent, edit, shell tabs) and print its id.
 gui_create() {
 	local dir="$1" label="$2" out sid
-	out=$(herdr-app do space.new --name "$label" --folder "$dir" --tab agent --argv "$(shargv "$PROJ_AGENT")" --focus false) ||
+	out=$(herdr-app 'do' space.new --name "$label" --folder "$dir" --tab agent --argv "$(shargv "$PROJ_AGENT")" --focus false) ||
 		die "couldn't create the space: $out"
 	sid=$(jq -r '.space' <<<"$out")
-	herdr-app do tab.new --space "$sid" --name edit --folder "$dir" --argv '["hx"]' --focus false >/dev/null
+	herdr-app 'do' tab.new --space "$sid" --name edit --folder "$dir" --argv '["hx"]' --focus false >/dev/null
 	if [[ -f "$dir/mise.toml" || -f "$dir/.mise.toml" ]] && command -v mise >/dev/null 2>&1; then
-		herdr-app do tab.new --space "$sid" --name shell --folder "$dir" --argv "$(shargv "mise tasks")" --focus false >/dev/null
+		herdr-app 'do' tab.new --space "$sid" --name shell --folder "$dir" --argv "$(shargv "mise tasks")" --focus false >/dev/null
 	else
-		herdr-app do tab.new --space "$sid" --name shell --folder "$dir" --focus false >/dev/null
+		herdr-app 'do' tab.new --space "$sid" --name shell --folder "$dir" --focus false >/dev/null
 	fi
 	echo "$sid"
 }
 
 gui_focus() {
 	local sid="$1" tab
-	herdr-app do space.select --id "$sid" >/dev/null
+	herdr-app 'do' space.select --id "$sid" >/dev/null
 	tab=$(herdr-app ls | jq -r --arg s "$sid" '.spaces[] | select(.id == $s) | .tabs[] | select(.name == "agent") | .id' | head -n1)
-	[[ -z "$tab" ]] || herdr-app do tab.select --id "$tab" >/dev/null
+	[[ -z "$tab" ]] || herdr-app 'do' tab.select --id "$tab" >/dev/null
 	# Outside the app, bring its window forward.
 	[[ -n "${HC_TERMINAL_ID-}" ]] || ! command -v open >/dev/null 2>&1 || open -a Herdr
 }

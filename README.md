@@ -16,7 +16,8 @@ My minimal, XDG-compliant, shell-impartial dot files + setup.
 5. WSL support
 6. 1Password-powered SSH agent and git commit signing
 7. Sensible SSH defaults, with `config.d` and `bashrc.d` as extension points
-8. Terminal workspace: Helix and a `proj` command for herdr (see below)
+8. Terminal workspace: Helix, `proj` for herdr, and `fork` for bootstrapping new projects (see below)
+9. Built-in agent skills (`harness-shell`, `harness-ssh`, `harness-workspace`) deployed automatically so coding agents understand the machine's conventions out of the box
 
 ## Installation
 
@@ -61,6 +62,35 @@ The prefix is herdr's default, `Ctrl-b`. Press it, release, then:
 | `?` | List every key binding |
 
 From a shell, `herdr` reattaches and `herdr server stop` stops everything. In Helix, `:tutor` is a built-in walkthrough.
+
+### Bootstrapping projects with `fork`
+
+`fork <src> <dest>` creates a clean new project at `<dest>` from an existing local project `<src>`:
+
+```sh
+fork go-monorepo my-service       # create ./my-service from a local dir, herdr workspace/space, or zoxide match
+fork ~/templates/api ~/work/api2  # explicit paths also work
+```
+
+- `<src>` resolves in order: local directory path → herdr workspace/space label (checking `PROJ_UI` first, falling back to the other backend if running, without starting herdr) → zoxide query. Both `proj` and `fork` share this resolution helper (`~/.local/lib/dot-files/resolve-project.sh`).
+- `<dest>` is always treated as a new path and is refused if it already exists and is non-empty.
+- Exports committed files via `git archive HEAD`, so anything untracked or gitignored (`node_modules`, `.env`, build output) and the template's history stay behind. It then runs a fresh `git init` with no remotes and no automatic commit, and registers `<dest>` with `zoxide add`.
+- Warns without blocking if `<src>` has uncommitted changes, or if `<src>` isn't a git repo with commits. In that case it copies files instead, skipping `.git`, `node_modules`, `.venv`, `__pycache__`, `.DS_Store` and `.env`/`.env.*` files (`.env.example`, `.env.sample`, `.env.template` and `.env.dist` are kept).
+- If the copy fails, `<dest>` is removed (or emptied, if it already existed) so you can retry.
+
+## Installed agent skills
+
+`chezmoi apply` installs three modular skills describing this machine's conventions so coding agents know how your environment works without repeating it in prompts:
+
+- `harness-shell` — POSIX `bashrc.d` + zsh symlinks, Brew vs. Mise boundary, XDG paths, Stow `--no-folding`, and cross-platform macOS/Linux/WSL rules
+- `harness-ssh` — `~/.ssh/config.d/` ordering (`< 99-defaults.conf`), `~/.1password/agent.sock`, 1Password commit signing, and SSH tips
+- `harness-workspace` — `proj`, `fork`, `herdr`, `zoxide`, and Helix
+
+Canonical files live in `~/.agents/skills/`, with individual relative symlinks in `~/.claude/skills/` and `~/.gemini/skills/` so existing user skills and plugins are never disturbed.
+
+## Maintaining this repo
+
+Run `bash scripts/check.sh` before committing changes to verify POSIX syntax (`sh -n`) and `shellcheck` on `bashrc.d`, bash syntax and `shellcheck` on `dot_local/bin/*`, `dot_local/lib/dot-files/*`, and `scripts/*.sh`, relative symlink integrity, `.chezmoiignore` sanity, and unit tests for `proj`/`fork`. `shellcheck` is installed by the harness Brewfile; the script fails without it unless `SKIP_SHELLCHECK=1` is set. Repo-only files (`AGENTS.md`, `CLAUDE.md`, `scripts/`, `docs/`, `.agents/`, `.claude/`) are excluded from deployed dotfiles.
 
 ## Extending
 

@@ -7,6 +7,9 @@
 	eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
 {{ end }}
 
+# Reruns whenever the Brewfile changes, so added packages reach existing machines.
+# Brewfile-packages hash: {{ include ".chezmoitemplates/Brewfile-packages" | sha256sum }}
+
 echo "📦️ Installing packages..."
 
 HOMEBREW_BUNDLE_NO_LOCK=1 brew bundle --file={{ joinPath .chezmoi.sourceDir ".chezmoitemplates/Brewfile-packages" | quote }}

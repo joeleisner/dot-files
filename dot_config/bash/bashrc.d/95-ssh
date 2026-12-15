@@ -1,5 +1,5 @@
 # Verify the 1Password SSH agent has keys (only where we use its socket directly,
 # and not in ssh sessions, where the agent may be forwarded)
-if [ -z "$SSH_CONNECTION" ] && command -v ssh-add &> /dev/null && [ -S "$HOME/.1password/agent.sock" ]; then
-	SSH_AUTH_SOCK="$HOME/.1password/agent.sock" ssh-add -l &> /dev/null || echo "⚠️ Warning: No keys found. Ensure 1Password is unlocked."
+if [ -z "$SSH_CONNECTION" ] && command -v ssh-add >/dev/null 2>&1 && [ -S "$HOME/.1password/agent.sock" ]; then
+	SSH_AUTH_SOCK="$HOME/.1password/agent.sock" ssh-add -l >/dev/null 2>&1 || echo "⚠️ Warning: No keys found. Ensure 1Password is unlocked."
 fi

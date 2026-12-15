@@ -24,3 +24,6 @@ brew "helix"
 
 # JSON parsing (used by proj)
 brew "jq"
+
+# Shell script linting (used by scripts/check.sh, and for agents editing bashrc.d)
+brew "shellcheck"

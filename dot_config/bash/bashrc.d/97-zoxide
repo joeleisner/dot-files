@@ -12,6 +12,7 @@ if command -v zoxide >/dev/null 2>&1; then
 
         # bash: route zoxide's directory changes through mise's chpwd hooks so the
         # project's mise environment applies immediately
+        # shellcheck disable=SC3044
         if [ "$_zoxide_shell" = "bash" ] && declare -F __zsh_like_cd >/dev/null 2>&1; then
             __zoxide_cd() { __zsh_like_cd cd -- "$@"; }
         fi
@@ -21,13 +22,19 @@ if command -v zoxide >/dev/null 2>&1; then
         # Checked per call: agent shells replay functions captured from a shell like this.
         if [ "${ZOXIDE_CMD:-z}" = "cd" ]; then
             cd() {
-                if [[ $- == *i* ]]; then
-                    __zoxide_z "$@"
-                elif [ -n "$BASH_VERSION" ] && declare -F __zsh_like_cd >/dev/null 2>&1; then
-                    __zsh_like_cd cd "$@"
-                else
-                    builtin cd "$@"
-                fi
+                case "$-" in
+                    *i*)
+                        __zoxide_z "$@"
+                        ;;
+                    *)
+                        # shellcheck disable=SC3044
+                        if [ -n "$BASH_VERSION" ] && declare -F __zsh_like_cd >/dev/null 2>&1; then
+                            __zsh_like_cd cd "$@"
+                        else
+                            builtin cd "$@"
+                        fi
+                        ;;
+                esac
             }
         fi
     fi
